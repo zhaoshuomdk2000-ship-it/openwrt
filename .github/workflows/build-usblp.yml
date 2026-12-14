@@ -43,9 +43,19 @@ jobs:
 
       - name: Build kernel and modules
         run: |
+          set +e
+          echo "===== prepare kernel source tree ====="
+          make -j$(nproc) target/linux/prepare V=s > prepare.log 2>&1
+          prc=$?
+          tail -60 prepare.log
+          echo "PREPARE_EXIT=$prc"
+          echo "===== compile kmod ====="
           make -j$(nproc) package/kernel/linux/compile V=s > build.log 2>&1
           rc=$?
-          tail -80 build.log
+          echo "===== build.log tail ====="
+          tail -150 build.log
+          echo "===== error lines ====="
+          grep -inE 'error|fatal|no rule|no such file|cannot|undefined reference|killed' build.log | tail -50
           echo "BUILD_EXIT=$rc"
           test "$rc" -eq 0
 
