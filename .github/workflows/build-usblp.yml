@@ -59,14 +59,18 @@ jobs:
           echo "TOOLCHAIN_EXIT=$crc"
           test "$crc" -eq 0
 
-      - name: Build kernel and modules
+      - name: Build kernel (generates .config) and modules
         run: |
           set +e
-          echo "===== prepare kernel source tree ====="
-          make -j$(nproc) target/linux/prepare V=s > prepare.log 2>&1
-          prc=$?
-          tail -20 prepare.log
-          echo "PREPARE_EXIT=$prc"
+          echo "===== target/compile: configure + build kernel, generates linux-6.18.64/.config ====="
+          make -j$(nproc) target/compile BUILD_LOG=1 > kernel.log 2>&1
+          krc=$?
+          grep -inE 'error|fatal|no rule|no such file|cannot|killed' kernel.log | tail -20
+          tail -20 kernel.log
+          echo "KERNEL_EXIT=$krc"
+          echo "===== verify kernel .config exists ====="
+          find build_dir -path '*linux-6.18.64/.config' -exec ls -la {} \; | head -3
+          test "$krc" -eq 0
           echo "===== compile kmod ====="
           make -j$(nproc) package/kernel/linux/compile V=s > build.log 2>&1
           rc=$?
