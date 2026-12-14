@@ -1,0 +1,77 @@
+name: Build usblp.ko for ZTE F7610M0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+
+    steps:
+      - name: Checkout exact firmware commit
+        uses: actions/checkout@v4
+        with:
+          ref: ae648a33234caab38f69e13df73cb9e9dfd81053
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3 rsync unzip zlib1g-dev file wget
+
+      - name: Prepare .config for zx279131 / F7610M0 + printer
+        run: |
+          cat > .config <<'EOF'
+CONFIG_TARGET_zx279131=y
+CONFIG_TARGET_zx279131_generic=y
+CONFIG_TARGET_zx279131_generic_DEVICE_zte_f7610m0=y
+CONFIG_PACKAGE_printer-support=y
+CONFIG_PACKAGE_kmod-usb-printer=y
+CONFIG_PACKAGE_usbutils=y
+EOF
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          make defconfig
+          echo "===== verify target ====="
+          grep -E 'CONFIG_TARGET_zx279131' .config | head -10
+          echo "===== verify printer options ====="
+          grep -E 'CONFIG_PACKAGE_(printer-support|kmod-usb-printer)=' .config
+          echo "===== kernel version ====="
+          grep -E 'CONFIG_LINUX_VERSION|CONFIG_KERNEL_' .config | head -5
+
+      - name: Build kernel and modules
+        run: |
+          make -j$(nproc) package/kernel/linux/compile V=s 2>&1 | tee build.log
+          echo "BUILD_EXIT=${PIPESTATUS[0]}"
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Collect module and verify vermagic
+        run: |
+          mkdir -p artifacts
+          echo "===== locate usblp.ko ====="
+          find build_dir -name 'usblp.ko' -o -name 'usblp.ko.xz' | tee /tmp/ko.list
+          find build_dir -name 'usblp.ko*' -exec cp -v {} artifacts/ \;
+          echo "===== locate kmod apk ====="
+          find bin -name 'kmod-usb-printer*.apk' -exec cp -v {} artifacts/ \; 2>/dev/null || true
+          echo "===== modinfo vermagic ====="
+          for f in artifacts/usblp.ko*; do
+            [ -e "$f" ] || continue
+            case "$f" in *.xz) xz -dc "$f" > /tmp/usblp.ko;; *) cp "$f" /tmp/usblp.ko;; esac
+            modinfo /tmp/usblp.ko 2>/dev/null | grep -E 'vermagic|version' || true
+          done
+          echo "===== artifacts ====="
+          ls -la artifacts/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: usblp-f7610m0
+          path: artifacts/
+          retention-days: 30
