@@ -31,10 +31,10 @@ jobs:
             'CONFIG_TARGET_zx279131_generic=y' \
             'CONFIG_TARGET_zx279131_generic_DEVICE_zte_f7610m0=y' \
             'CONFIG_PACKAGE_printer-support=y' \
-            'CONFIG_PACKAGE_kmod-usb-printer=y' \
-            'CONFIG_PACKAGE_usbutils=y' > .config
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+            'CONFIG_PACKAGE_kmod-usb-printer=y' > .config
+          # feeds 是滚动的：作者 12-07 的 luci patch 对不上今天的 feed，补丁失败不影响内核模块
+          ./scripts/feeds update -a || echo "WARN: feeds update had errors (likely luci patch drift), continuing"
+          ./scripts/feeds install -a || echo "WARN: feeds install had errors, continuing"
           make defconfig
           echo "===== verify target ====="
           grep -E 'CONFIG_TARGET_zx279131' .config | head -10
